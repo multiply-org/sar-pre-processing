@@ -143,5 +143,6 @@ class NetcdfStackCreator(object):
                         self.dataset[i[:-15]][index,:,:] = data.variables[i][:]
                     else:
                         self.dataset[i][index,:,:] = data.variables[i][:]
-
+                        
+        self.dataset.crs = data.variables['crs']
         self.dataset.close()
