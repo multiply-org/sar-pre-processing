@@ -475,8 +475,22 @@ class SARPreProcessor(PreProcessor):
                 # Divide filename of file of interest
                 file_path, filename, file_short_name, extension = self._decompose_filename(file)
 
+                try:
+                    format = self.config.file_output_format
+                    if format == 'tif':
+                        format = '.tif'
+                        format2 = 'GeoTIFF'
+                    else:
+                        format = '.nc'
+                        format2 = 'NetCDF4-CF'
+                        self.config.file_output_format = 'nc'
+                except AttributeError:
+                    format = '.nc'
+                    format2 = 'NetCDF4-CF'
+                    self.config.file_output_format = 'nc'
+
                 output_file = os.path.join(
-                    self.config.output_folder_step3, file_short_name + self.name_addition_step3 + '.nc')
+                    self.config.output_folder_step3, file_short_name + self.name_addition_step3 + format)
 
                 date = datetime.strptime(file_short_name[17:25], '%Y%m%d')
                 date = date.strftime('%d%b%Y')
@@ -491,7 +505,7 @@ class SARPreProcessor(PreProcessor):
 
                 call = '"' + self.config.gpt + '" "' + self.config.pre_process_step3 + \
                        '" -Pinput="' + processing_file_list + '" -Pinput2="' + file + \
-                       '" -Poutput="' + output_file + '" -Ptheta="' + theta + \
+                       '" -Poutput="' + output_file + '" -Poutput2="' + format2 + '" -Ptheta="' + theta + \
                        '" -Plist_bands_vv_multi="' + list_bands_vv_multi + \
                        '" -Plist_bands_vh_multi="' + list_bands_vh_multi + \
                        '" -Plist_bands_vv_norm_multi="' + list_bands_vv_norm_multi + \
@@ -504,7 +518,6 @@ class SARPreProcessor(PreProcessor):
                 return_code = subprocess.call(call, shell=True)
                 logging.info(return_code)
                 logging.info(datetime.now())
-
 
         elif self.config.single_file == 'yes':
             if self.config.speckle_filter.multi_temporal.apply == 'yes':
@@ -560,16 +573,18 @@ class SARPreProcessor(PreProcessor):
                 file_path, filename, file_short_name, extension = self._decompose_filename(file)
 
                 try:
-                    format = self.config.single_file_output
+                    format = self.config.file_output_format
                     if format == 'tif':
                         format = '.tif'
                         format2 = 'GeoTIFF'
                     else:
                         format = '.nc'
                         format2 = 'NetCDF4-CF'
+                        self.config.file_output_format = 'nc'
                 except AttributeError:
                     format = '.nc'
                     format2 = 'NetCDF4-CF'
+                    self.config.file_output_format = 'nc'
 
                 output_file = os.path.join(
                     self.config.output_folder_step3, file_short_name + self.name_addition_step3 + format)
@@ -653,16 +668,18 @@ class SARPreProcessor(PreProcessor):
                 file_path, filename, file_short_name, extension = self._decompose_filename(file)
 
                 try:
-                    format = self.config.single_file_output
+                    format = self.config.file_output_format
                     if format == 'tif':
                         format = '.tif'
                         format2 = 'GeoTIFF'
                     else:
                         format = '.nc'
                         format2 = 'NetCDF4-CF'
+                        self.config.file_output_format = 'nc'
                 except AttributeError:
                     format = '.nc'
                     format2 = 'NetCDF4-CF'
+                    self.config.file_output_format = 'nc'
 
                 output_file = os.path.join(
                     self.config.output_folder_step3, file_short_name + self.name_addition_step3 + format)
@@ -693,90 +710,92 @@ class SARPreProcessor(PreProcessor):
         - Satellite (S1A, S1B)
         - Frequency
         """
-
-        # input folder
-        if self.config.use_user_defined_graphs == 'yes':
-            input_folder = self.config.output_folder_step2
+        if self.config.file_output_format == 'tif':
+            print('no netcdf information added as output file is not nc but tif')
         else:
-            input_folder = self.config.output_folder_step3
-        expression = '*.nc'
-        file_list = self._create_file_list(input_folder, expression)
+            # input folder
+            if self.config.use_user_defined_graphs == 'yes':
+                input_folder = self.config.output_folder_step2
+            else:
+                input_folder = self.config.output_folder_step3
+            expression = '*.nc'
+            file_list = self._create_file_list(input_folder, expression)
 
-        # for loop through all measurement points
-        for file in file_list:
-            # Divide filename
-            file_path, filename, file_short_name, extension = self._decompose_filename(file)
-            file_path2 = self.config.output_folder_step1
+            # for loop through all measurement points
+            for file in file_list:
+                # Divide filename
+                file_path, filename, file_short_name, extension = self._decompose_filename(file)
+                file_path2 = self.config.output_folder_step1
 
-            # extract date from filename
-            start_date = datetime.strptime(file_short_name[17:32], '%Y%m%dT%H%M%S')
-            stop_date = datetime.strptime(file_short_name[33:48], '%Y%m%dT%H%M%S')
+                # extract date from filename
+                start_date = datetime.strptime(file_short_name[17:32], '%Y%m%dT%H%M%S')
+                stop_date = datetime.strptime(file_short_name[33:48], '%Y%m%dT%H%M%S')
 
-            data_set = Dataset(file, 'r+', format="NETCDF4")
+                data_set = Dataset(file, 'r+', format="NETCDF4")
 
-            # update date information
-            try:
-                data_set.delncattr('start_date')
-                data_set.delncattr('stop_date')
-            except RuntimeError:
-                pass
-            data_set.setncattr_string('date', str(start_date))
-
-            # extract orbit direction from metadata
-            metadata = ETree.parse(os.path.join(file_path2, filename[0:79] + '.dim'))
-            for i in metadata.findall('Dataset_Sources'):
-                for ii in i.findall('MDElem'):
-                    for iii in ii.findall('MDElem'):
-                        for iiii in iii.findall('MDATTR'):
-                            r = iiii.get('name')
-                            if r == 'PASS':
-                                orbit_dir = iiii.text
-                                data_set.setncattr_string('orbitdirection', orbit_dir)
-                            continue
-
-            # extract orbit from metadata
-            metadata = ETree.parse(os.path.join(file_path2, filename[0:79] + '.dim'))
-            for i in metadata.findall('Dataset_Sources'):
-                for ii in i.findall('MDElem'):
-                    for iii in ii.findall('MDElem'):
-                        for iiii in iii.findall('MDATTR'):
-                            r = iiii.get('name')
-                            if r == 'REL_ORBIT':
-                                relorbit = iiii.text
-                                data_set.setncattr_string('relativeorbit', relorbit)
-
-            # extract frequency from metadata
-            metadata = ETree.parse(os.path.join(file_path2, filename[0:79] + '.dim'))
-            for i in metadata.findall('Dataset_Sources'):
-                for ii in i.findall('MDElem'):
-                    for iii in ii.findall('MDElem'):
-                        for iiii in iii.findall('MDATTR'):
-                            r = iiii.get('name')
-                            if r == 'radar_frequency':
-                                frequency = float(iiii.text) / 1000.
-                                data_set.setncattr_string('frequency', str(frequency))
-
-            # extract satellite name from name tag
-            if file_short_name[0:3] == 'S1A':
-                data_set.setncattr_string('satellite', 'S1A')
-            elif file_short_name[0:3] == 'S1B':
-                data_set.setncattr_string('satellite', 'S1B')
-
-            try:
-                crs_var = data_set.createVariable('crs', np.int32, ())
-                crs_var.standard_name = 'crs'
-                crs_var.grid_mapping_name = 'latitude_longitude'
-                crs_var.crs_wkt = 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]'
-            except RuntimeError:
-                pass
-
-            for x in data_set.variables.keys():
-                if x == 'lat' or x == 'lon' or x == 'crs':
+                # update date information
+                try:
+                    data_set.delncattr('start_date')
+                    data_set.delncattr('stop_date')
+                except RuntimeError:
                     pass
-                else:
-                    data_set[x].grid_mapping = 'crs'
+                data_set.setncattr_string('date', str(start_date))
 
-            data_set.close()
+                # extract orbit direction from metadata
+                metadata = ETree.parse(os.path.join(file_path2, filename[0:79] + '.dim'))
+                for i in metadata.findall('Dataset_Sources'):
+                    for ii in i.findall('MDElem'):
+                        for iii in ii.findall('MDElem'):
+                            for iiii in iii.findall('MDATTR'):
+                                r = iiii.get('name')
+                                if r == 'PASS':
+                                    orbit_dir = iiii.text
+                                    data_set.setncattr_string('orbitdirection', orbit_dir)
+                                continue
+
+                # extract orbit from metadata
+                metadata = ETree.parse(os.path.join(file_path2, filename[0:79] + '.dim'))
+                for i in metadata.findall('Dataset_Sources'):
+                    for ii in i.findall('MDElem'):
+                        for iii in ii.findall('MDElem'):
+                            for iiii in iii.findall('MDATTR'):
+                                r = iiii.get('name')
+                                if r == 'REL_ORBIT':
+                                    relorbit = iiii.text
+                                    data_set.setncattr_string('relativeorbit', relorbit)
+
+                # extract frequency from metadata
+                metadata = ETree.parse(os.path.join(file_path2, filename[0:79] + '.dim'))
+                for i in metadata.findall('Dataset_Sources'):
+                    for ii in i.findall('MDElem'):
+                        for iii in ii.findall('MDElem'):
+                            for iiii in iii.findall('MDATTR'):
+                                r = iiii.get('name')
+                                if r == 'radar_frequency':
+                                    frequency = float(iiii.text) / 1000.
+                                    data_set.setncattr_string('frequency', str(frequency))
+
+                # extract satellite name from name tag
+                if file_short_name[0:3] == 'S1A':
+                    data_set.setncattr_string('satellite', 'S1A')
+                elif file_short_name[0:3] == 'S1B':
+                    data_set.setncattr_string('satellite', 'S1B')
+
+                try:
+                    crs_var = data_set.createVariable('crs', np.int32, ())
+                    crs_var.standard_name = 'crs'
+                    crs_var.grid_mapping_name = 'latitude_longitude'
+                    crs_var.crs_wkt = 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]'
+                except RuntimeError:
+                    pass
+
+                for x in data_set.variables.keys():
+                    if x == 'lat' or x == 'lon' or x == 'crs':
+                        pass
+                    else:
+                        data_set[x].grid_mapping = 'crs'
+
+                data_set.close()
 
 
     def create_netcdf_stack(self, filename: Optional[str] = None):
@@ -789,10 +808,10 @@ class SARPreProcessor(PreProcessor):
         if self.config.use_user_defined_graphs == 'yes':
             if filename is None:
                 filename = self.config.output_folder_step2.rsplit('/', 2)[1]
-            stack_creator = NetcdfStackCreator(input_folder=self.config.output_folder_step2, output_path=self.config.output_folder_step2.rsplit('/', 1)[0], output_filename=filename, temporal_filter=self.config.speckle_filter.multi_temporal.apply, user_defined_graphs='yes')
+            stack_creator = NetcdfStackCreator(input_folder=self.config.output_folder_step2, output_path=self.config.output_folder_step2.rsplit('/', 1)[0], output_filename=filename, temporal_filter=self.config.speckle_filter.multi_temporal.apply, user_defined_graphs='yes',file_output_format=self.config.file_output_format)
         else:
             if filename is None:
                 filename = self.config.output_folder_step3.rsplit('/', 2)[1]
-            stack_creator = NetcdfStackCreator(input_folder=self.config.output_folder_step3, output_path=self.config.output_folder_step3.rsplit('/', 1)[0], output_filename=filename, temporal_filter=self.config.speckle_filter.multi_temporal.apply)
+            stack_creator = NetcdfStackCreator(input_folder=self.config.output_folder_step3, output_path=self.config.output_folder_step3.rsplit('/', 1)[0], output_filename=filename, temporal_filter=self.config.speckle_filter.multi_temporal.apply,file_output_format=self.config.file_output_format)
         stack_creator.create_netcdf_stack()
 

@@ -18,6 +18,7 @@ class NetcdfStackCreator(object):
         self.output_filename = kwargs.get('output_filename', None)
         self.temporal_filter = kwargs.get('temporal_filter', None)
         self.user_defined_graphs = kwargs.get('user_defined_graphs', None)
+        self.file_output_format = kwargs.get('file_output_format')
         self._check()
 
     def _check(self):
@@ -36,10 +37,9 @@ class NetcdfStackCreator(object):
         # Create list containing all files to be processed
         self.filelist = []
         for root, dirnames, filenames in os.walk(self.input_folder):
-            for filename in fnmatch.filter(filenames, '*.nc'):
+            for filename in fnmatch.filter(filenames, '*.'+ self.file_output_format):
                 self.filelist.append(os.path.join(root, filename))
         logging.info(f'Number of scenes found for processing: {len(self.filelist)}')
-
 
         # sort filelist by time (ascending)
         length = len(self.input_folder)
@@ -143,6 +143,16 @@ class NetcdfStackCreator(object):
                         self.dataset[i[:-15]][index,:,:] = data.variables[i][:]
                     else:
                         self.dataset[i][index,:,:] = data.variables[i][:]
-                        
-        self.dataset.crs = data.variables['crs']
+
+        # self.dataset.crs = data.variables['crs'].attrs['crs_wkt']
+        
+        # ul_lon = self.longitude[0]*1
+        # ul_lat = self.latitude[0]*1
+        # x_rotation = 0
+        # y_rotation = 0
+        # size_lon = (self.longitude[0]-self.longitude[-1])/len(self.longitude)
+        # size_lat = (self.latitude[0]-self.latitude[-1])/len(self.latitude)
+        
+        # self.dataset.geotransform = (ul_lon, size_lon, x_rotation, ul_lat, y_rotation, size_lat)
+        
         self.dataset.close()
